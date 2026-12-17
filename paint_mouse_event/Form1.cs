@@ -338,6 +338,18 @@ namespace paint_mouse_event
             return new Point(start.X + signX * side, start.Y + signY * side);
         }
 
+        private void DrawFreehandSegment(Point p1, Point p2)
+        {
+            Color drawColor = (currentTool == ToolMode.Eraser) ? Color.White : currentColor;
+            using (var pen = new Pen(drawColor, brushSize))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                pen.LineJoin = LineJoin.Round;
+                canvasGraphics.DrawLine(pen, p1, p2);
+            }
+        }
+
         private void PicCanvas_MouseDown(object sender, MouseEventArgs e)
         {
             if (e.Button != MouseButtons.Left) return;
@@ -347,6 +359,15 @@ namespace paint_mouse_event
             startPoint = e.Location;
             lastPoint = e.Location;
             currentPoint = e.Location;
+
+            if (currentTool == ToolMode.Pen || currentTool == ToolMode.Eraser)
+            {
+                PushUndoSnapshot();
+                hasStrokeStarted = true;
+                DrawFreehandSegment(e.Location, e.Location);
+                picCanvas.Invalidate();
+            }
+
             lblStatus.Text = $"Зурж байна... X: {e.X}, Y: {e.Y}";
         }
 
@@ -370,14 +391,7 @@ namespace paint_mouse_event
                     hasStrokeStarted = true;
                 }
 
-                Color drawColor = (currentTool == ToolMode.Eraser) ? Color.White : currentColor;
-                using (var pen = new Pen(drawColor, brushSize))
-                {
-                    pen.StartCap = LineCap.Round;
-                    pen.EndCap = LineCap.Round;
-                    pen.LineJoin = LineJoin.Round;
-                    canvasGraphics.DrawLine(pen, lastPoint, e.Location);
-                }
+                DrawFreehandSegment(lastPoint, e.Location);
                 lastPoint = e.Location;
                 picCanvas.Invalidate();
             }
@@ -445,8 +459,7 @@ namespace paint_mouse_event
                         {
                             if (currentStyle == DrawStyleMode.Fill)
                                 g.FillRectangle(brush, rect);
-                            else
-                                g.DrawRectangle(pen, rect);
+                            g.DrawRectangle(pen, rect);
                         }
                         break;
 
@@ -455,8 +468,7 @@ namespace paint_mouse_event
                         {
                             if (currentStyle == DrawStyleMode.Fill)
                                 g.FillEllipse(brush, rect);
-                            else
-                                g.DrawEllipse(pen, rect);
+                            g.DrawEllipse(pen, rect);
                         }
                         break;
 
@@ -471,8 +483,7 @@ namespace paint_mouse_event
                             };
                             if (currentStyle == DrawStyleMode.Fill)
                                 g.FillPolygon(brush, pts);
-                            else
-                                g.DrawPolygon(pen, pts);
+                            g.DrawPolygon(pen, pts);
                         }
                         break;
                 }

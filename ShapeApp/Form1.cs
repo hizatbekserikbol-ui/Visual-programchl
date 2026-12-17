@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.IO;
 using System.Windows.Forms;
 
 namespace ShapeApp
@@ -21,7 +20,8 @@ namespace ShapeApp
         {
             public ShapeKind Kind { get; set; }
             public Rectangle Bounds { get; set; }
-            public Color ShapeColor { get; set; }
+            public Color StrokeColor { get; set; }
+            public Color FillColor { get; set; }
             public int Thickness { get; set; }
         }
 
@@ -32,8 +32,10 @@ namespace ShapeApp
 
         private ComboBox cmbShape;
         private ComboBox cmbColor;
+        private ComboBox cmbFillColor;
         private NumericUpDown numThickness;
-        private Button btnColorDialog;
+        private Button btnStrokeDialog;
+        private Button btnFillDialog;
         private Button btnClear;
         private Button btnSave;
         private Panel canvasPanel;
@@ -48,51 +50,69 @@ namespace ShapeApp
         private void BuildShapeAppUI()
         {
             Text = "ShapeApp - Геометрийн дүрсийн програм";
-            Size = new Size(920, 620);
+            Size = new Size(1060, 640);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f);
 
             var topPanel = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 52,
+                Height = 56,
                 BackColor = Color.FromArgb(245, 247, 250),
                 Padding = new Padding(10, 10, 10, 10)
             };
 
-            var lblShape = new Label { Text = "Дүрс:", Location = new Point(14, 16), AutoSize = true };
+            var lblShape = new Label { Text = "Дүрс:", Location = new Point(12, 18), AutoSize = true };
             cmbShape = new ComboBox
             {
-                Location = new Point(58, 12),
-                Width = 130,
+                Location = new Point(54, 14),
+                Width = 115,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             cmbShape.Items.AddRange(new object[] { "Rectangle", "Circle", "Triangle", "Line" });
             cmbShape.SelectedIndex = 0;
 
-            var lblColor = new Label { Text = "Өнгө:", Location = new Point(202, 16), AutoSize = true };
+            var lblColor = new Label { Text = "Хүрээ:", Location = new Point(178, 18), AutoSize = true };
             cmbColor = new ComboBox
             {
-                Location = new Point(246, 12),
-                Width = 115,
+                Location = new Point(226, 14),
+                Width = 105,
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             cmbColor.Items.AddRange(new object[] { "Blue", "Red", "Green", "Orange", "Purple", "Black" });
             cmbColor.SelectedIndex = 0;
 
-            btnColorDialog = new Button
+            btnStrokeDialog = new Button
             {
-                Text = "Бусад өнгө...",
-                Location = new Point(368, 11),
-                Size = new Size(95, 28)
+                Text = "Хүрээ өнгө",
+                Location = new Point(336, 13),
+                Size = new Size(88, 28)
             };
-            btnColorDialog.Click += BtnColorDialog_Click;
+            btnStrokeDialog.Click += BtnStrokeDialog_Click;
 
-            var lblThick = new Label { Text = "Зузаан:", Location = new Point(475, 16), AutoSize = true };
+            var lblFill = new Label { Text = "Дүүргэлт:", Location = new Point(432, 18), AutoSize = true };
+            cmbFillColor = new ComboBox
+            {
+                Location = new Point(494, 14),
+                Width = 105,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            cmbFillColor.Items.AddRange(new object[] { "LightBlue", "Transparent", "LightCoral", "LightGreen", "Khaki", "Plum" });
+            cmbFillColor.SelectedIndex = 0;
+
+            btnFillDialog = new Button
+            {
+                Text = "Дүүргэлт өнгө",
+                Location = new Point(604, 13),
+                Size = new Size(98, 28)
+            };
+            btnFillDialog.Click += BtnFillDialog_Click;
+
+            var lblThick = new Label { Text = "Зузаан:", Location = new Point(710, 18), AutoSize = true };
             numThickness = new NumericUpDown
             {
-                Location = new Point(530, 13),
-                Width = 55,
+                Location = new Point(764, 15),
+                Width = 52,
                 Minimum = 1,
                 Maximum = 20,
                 Value = 2
@@ -101,8 +121,8 @@ namespace ShapeApp
             btnClear = new Button
             {
                 Text = "Цэвэрлэх",
-                Location = new Point(605, 11),
-                Size = new Size(95, 28)
+                Location = new Point(826, 13),
+                Size = new Size(88, 28)
             };
             btnClear.Click += (s, e) =>
             {
@@ -115,16 +135,17 @@ namespace ShapeApp
             btnSave = new Button
             {
                 Text = "PNG Хадгалах",
-                Location = new Point(710, 11),
-                Size = new Size(115, 28),
+                Location = new Point(922, 13),
+                Size = new Size(110, 28),
                 BackColor = Color.FromArgb(220, 242, 224)
             };
             btnSave.Click += BtnSave_Click;
 
             topPanel.Controls.AddRange(new Control[]
             {
-                lblShape, cmbShape, lblColor, cmbColor, btnColorDialog,
-                lblThick, numThickness, btnClear, btnSave
+                lblShape, cmbShape, lblColor, cmbColor, btnStrokeDialog,
+                lblFill, cmbFillColor, btnFillDialog, lblThick, numThickness,
+                btnClear, btnSave
             });
 
             canvasPanel = new Panel
@@ -176,7 +197,7 @@ namespace ShapeApp
             }
         }
 
-        private Color GetSelectedColor()
+        private Color GetSelectedStrokeColor()
         {
             switch (cmbColor.SelectedItem?.ToString())
             {
@@ -189,11 +210,24 @@ namespace ShapeApp
             }
         }
 
-        private void BtnColorDialog_Click(object sender, EventArgs e)
+        private Color GetSelectedFillColor()
+        {
+            switch (cmbFillColor.SelectedItem?.ToString())
+            {
+                case "Transparent": return Color.Transparent;
+                case "LightCoral": return Color.FromArgb(140, Color.LightCoral);
+                case "LightGreen": return Color.FromArgb(140, Color.LightGreen);
+                case "Khaki": return Color.FromArgb(140, Color.Khaki);
+                case "Plum": return Color.FromArgb(140, Color.Plum);
+                default: return Color.FromArgb(140, Color.LightSkyBlue);
+            }
+        }
+
+        private void BtnStrokeDialog_Click(object sender, EventArgs e)
         {
             using (var cd = new ColorDialog())
             {
-                cd.Color = GetSelectedColor();
+                cd.Color = ActiveStrokeColor();
                 if (cd.ShowDialog() == DialogResult.OK)
                 {
                     if (!cmbColor.Items.Contains("Custom"))
@@ -206,13 +240,39 @@ namespace ShapeApp
             }
         }
 
-        private Color ActiveColor()
+        private void BtnFillDialog_Click(object sender, EventArgs e)
+        {
+            using (var cd = new ColorDialog())
+            {
+                cd.Color = ActiveFillColor();
+                if (cd.ShowDialog() == DialogResult.OK)
+                {
+                    if (!cmbFillColor.Items.Contains("Custom"))
+                    {
+                        cmbFillColor.Items.Add("Custom");
+                    }
+                    cmbFillColor.Tag = Color.FromArgb(150, cd.Color);
+                    cmbFillColor.SelectedItem = "Custom";
+                }
+            }
+        }
+
+        private Color ActiveStrokeColor()
         {
             if (cmbColor.SelectedItem?.ToString() == "Custom" && cmbColor.Tag is Color c)
             {
                 return c;
             }
-            return GetSelectedColor();
+            return GetSelectedStrokeColor();
+        }
+
+        private Color ActiveFillColor()
+        {
+            if (cmbFillColor.SelectedItem?.ToString() == "Custom" && cmbFillColor.Tag is Color c)
+            {
+                return c;
+            }
+            return GetSelectedFillColor();
         }
 
         private Rectangle MakeNormalizedRect(Point p1, Point p2)
@@ -233,7 +293,8 @@ namespace ShapeApp
             {
                 Kind = GetSelectedShapeKind(),
                 Bounds = new Rectangle(e.Location, Size.Empty),
-                ShapeColor = ActiveColor(),
+                StrokeColor = ActiveStrokeColor(),
+                FillColor = ActiveFillColor(),
                 Thickness = (int)numThickness.Value
             };
         }
@@ -319,8 +380,8 @@ namespace ShapeApp
 
         private void DrawSingleShape(Graphics g, DrawnShape shape)
         {
-            using (var pen = new Pen(shape.ShapeColor, shape.Thickness))
-            using (var brush = new SolidBrush(Color.FromArgb(45, shape.ShapeColor)))
+            using (var pen = new Pen(shape.StrokeColor, shape.Thickness))
+            using (var brush = new SolidBrush(shape.FillColor))
             {
                 var r = shape.Bounds;
                 switch (shape.Kind)
@@ -328,14 +389,14 @@ namespace ShapeApp
                     case ShapeKind.Rectangle:
                         if (r.Width > 0 && r.Height > 0)
                         {
-                            g.FillRectangle(brush, r);
+                            if (shape.FillColor != Color.Transparent) g.FillRectangle(brush, r);
                             g.DrawRectangle(pen, r);
                         }
                         break;
                     case ShapeKind.Circle:
                         if (r.Width > 0 && r.Height > 0)
                         {
-                            g.FillEllipse(brush, r);
+                            if (shape.FillColor != Color.Transparent) g.FillEllipse(brush, r);
                             g.DrawEllipse(pen, r);
                         }
                         break;
@@ -348,7 +409,7 @@ namespace ShapeApp
                                 new Point(r.Left, r.Bottom),
                                 new Point(r.Right, r.Bottom)
                             };
-                            g.FillPolygon(brush, pts);
+                            if (shape.FillColor != Color.Transparent) g.FillPolygon(brush, pts);
                             g.DrawPolygon(pen, pts);
                         }
                         break;
