@@ -49,7 +49,7 @@ namespace WindowsFormsApp2
         private NotifyIcon notifyIcon1;
 
         private const string PlaceholderText = "Бүртгэлийн мэдээлэл энд харагдана...";
-        private const string DefaultCodeOrName = "M.SW24D000";
+        private const string DefaultCodeOrName = "M.SW23D061";
         private bool isUpdatingAge = false;
 
         public Form1()
