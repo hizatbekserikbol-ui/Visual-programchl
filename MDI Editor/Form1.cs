@@ -269,10 +269,10 @@ namespace MDI_Editor
                 {
                     Text =
                         "Version 1.0\n\n" +
-                        "Хийсэн он: 2026 ПХ-3 (МУБИС)\n\n" +
+                        "Хийсэн он: 2026 ПХ-4 (МУБИС)\n\n" +
                         "All rights reserved\n\n" +
-                        "Оюутан: B. Altangerel\n\n" +
-                        "Оюутны код: M.SW24D019",
+                        "Оюутан: Kh. Serikbol\n\n" +
+                        "Оюутны код: M.SW23D061",
                     Font = new Font("Segoe UI", 10.5f, FontStyle.Regular),
                     ForeColor = Color.White,
                     Location = new Point(26, 72),

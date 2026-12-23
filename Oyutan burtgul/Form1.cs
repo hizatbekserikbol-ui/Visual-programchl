@@ -1,7 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace WindowsFormsApp2
@@ -50,6 +52,12 @@ namespace WindowsFormsApp2
 
         private const string PlaceholderText = "Бүртгэлийн мэдээлэл энд харагдана...";
         private const string DefaultCodeOrName = "M.SW23D061";
+        private const string DefaultPhotoFileName = "IMG_0953.jpeg";
+
+        // 1) Хамгийн найдвартай (файл зөөхгүй): IMG_0953.jpeg-ийн Base64-ийг энд тавина
+        // PowerShell: [Convert]::ToBase64String([IO.File]::ReadAllBytes("IMG_0953.jpeg")) | Set-Clipboard
+        private const string DefaultPhotoBase64 = "";
+
         private bool isUpdatingAge = false;
 
         public Form1()
@@ -57,6 +65,71 @@ namespace WindowsFormsApp2
             InitializeComponent();
             BuildUI();
             WireEvents();
+        }
+
+        private Image LoadImageFromBytes(byte[] bytes)
+        {
+            using (var ms = new MemoryStream(bytes))
+            using (var img = Image.FromStream(ms))
+            {
+                return (Image)img.Clone();
+            }
+        }
+
+        private Image LoadEmbeddedPhoto()
+        {
+            Assembly asm = Assembly.GetExecutingAssembly();
+            string resourceName = asm.GetManifestResourceNames()
+                .FirstOrDefault(n => n.EndsWith(DefaultPhotoFileName, StringComparison.OrdinalIgnoreCase));
+
+            if (string.IsNullOrEmpty(resourceName)) return null;
+
+            using (Stream stream = asm.GetManifestResourceStream(resourceName))
+            {
+                if (stream == null) return null;
+                using (var ms = new MemoryStream())
+                {
+                    stream.CopyTo(ms);
+                    return LoadImageFromBytes(ms.ToArray());
+                }
+            }
+        }
+
+        private Image LoadDefaultPhoto()
+        {
+            if (!string.IsNullOrWhiteSpace(DefaultPhotoBase64))
+            {
+                return LoadImageFromBytes(Convert.FromBase64String(DefaultPhotoBase64));
+            }
+
+            Image embedded = LoadEmbeddedPhoto();
+            if (embedded != null)
+            {
+                return embedded;
+            }
+
+            string[] candidatePaths =
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, DefaultPhotoFileName),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", DefaultPhotoFileName),
+                Path.Combine(Directory.GetCurrentDirectory(), DefaultPhotoFileName)
+            };
+
+            foreach (string path in candidatePaths)
+            {
+                if (File.Exists(path))
+                {
+                    return LoadImageFromBytes(File.ReadAllBytes(path));
+                }
+            }
+
+            return null;
+        }
+
+        private void SetDefaultPhoto()
+        {
+            pictureBox1.Image?.Dispose();
+            pictureBox1.Image = LoadDefaultPhoto();
         }
 
         private void BuildUI()
@@ -329,6 +402,7 @@ namespace WindowsFormsApp2
             treeView1.ExpandAll();
 
             pictureBox1.SizeMode = PictureBoxSizeMode.Zoom;
+            SetDefaultPhoto();
 
             listView1.Columns.Clear();
             listView1.Columns.Add("Овог нэр", 125);
@@ -344,6 +418,15 @@ namespace WindowsFormsApp2
 
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
+            foreach (var s in students)
+            {
+                s.Photo?.Dispose();
+            }
+            students.Clear();
+
+            pictureBox1.Image?.Dispose();
+            pictureBox1.Image = null;
+
             if (notifyIcon1 != null)
             {
                 notifyIcon1.Visible = false;
@@ -422,8 +505,9 @@ namespace WindowsFormsApp2
                 ofd.Filter = "Зураг|*.jpg;*.jpeg;*.png;*.bmp;*.gif";
                 if (ofd.ShowDialog() == DialogResult.OK)
                 {
+                    Image loaded = LoadImageFromBytes(File.ReadAllBytes(ofd.FileName));
                     pictureBox1.Image?.Dispose();
-                    pictureBox1.Image = Image.FromFile(ofd.FileName);
+                    pictureBox1.Image = loaded;
                     UpdateProgress();
                 }
             }
@@ -532,8 +616,7 @@ namespace WindowsFormsApp2
                 lstLanguages.SelectedIndex = 0;
             }
 
-            pictureBox1.Image?.Dispose();
-            pictureBox1.Image = null;
+            SetDefaultPhoto();
 
             richTextBox1.ForeColor = Color.DimGray;
             richTextBox1.Text = PlaceholderText;
