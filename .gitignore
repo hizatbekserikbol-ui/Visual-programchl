@@ -3,3 +3,6 @@
 **/.vs/
 *.user
 *.suo
+
+Toli_Bichig/installer_out/
+**/packages/
