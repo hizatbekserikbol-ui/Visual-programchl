@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Data.SQLite;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -17,12 +18,11 @@ namespace Toli_Bichig
             public string Rus { get; set; }
         }
 
-        private readonly string toliDbPath = Path.Combine(Application.StartupPath, "toli.db");
-        private readonly string savedDbPath = Path.Combine(Application.StartupPath, "saved.db");
+        private readonly string toliDbPath;
+        private readonly string savedDbPath;
 
         private readonly List<WordEntry> allWords = new List<WordEntry>();
         private readonly List<WordEntry> savedWords = new List<WordEntry>();
-        private int nextId = 1;
         private int? selectedWordId = null;
 
         private TextBox txtSearch, txtEng, txtMon, txtRus;
@@ -35,8 +35,80 @@ namespace Toli_Bichig
         public Form1()
         {
             InitializeComponent();
+            toliDbPath = InitializeDatabaseFile("toli.db");
+            savedDbPath = InitializeDatabaseFile("saved.db");
             BuildCustomUI();
             this.Load += Form1_Load;
+        }
+
+        private static string InitializeDatabaseFile(string fileName)
+        {
+            string appDataDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Toli_Bichig",
+                "Database"
+            );
+            Directory.CreateDirectory(appDataDir);
+
+            string destPath = Path.Combine(appDataDir, fileName);
+            if (File.Exists(destPath) && new FileInfo(destPath).Length > 0)
+            {
+                return destPath;
+            }
+
+            string[] candidateSources =
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Database", fileName),
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, fileName),
+                Path.Combine(Application.StartupPath, "Database", fileName),
+                Path.Combine(Application.StartupPath, fileName)
+            };
+
+            foreach (string sourcePath in candidateSources)
+            {
+                if (File.Exists(sourcePath) && new FileInfo(sourcePath).Length > 0)
+                {
+                    File.Copy(sourcePath, destPath, true);
+                    break;
+                }
+            }
+
+            return destPath;
+        }
+
+        private void EnsureDatabases()
+        {
+            using (var conn = new SQLiteConnection($"Data Source={toliDbPath};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+                        CREATE TABLE IF NOT EXISTS words (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            eng TEXT NOT NULL,
+                            mon TEXT NOT NULL,
+                            rus TEXT NOT NULL
+                        );";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            using (var conn = new SQLiteConnection($"Data Source={savedDbPath};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = @"
+                        CREATE TABLE IF NOT EXISTS saved_words (
+                            id INTEGER PRIMARY KEY,
+                            eng TEXT NOT NULL,
+                            mon TEXT NOT NULL,
+                            rus TEXT NOT NULL
+                        );";
+                    cmd.ExecuteNonQuery();
+                }
+            }
         }
 
         private void BuildCustomUI()
@@ -185,78 +257,54 @@ namespace Toli_Bichig
 
         private void Form1_Load(object sender, EventArgs e)
         {
-            LoadDataFromFiles();
+            EnsureDatabases();
+            LoadDataFromSqlite();
             RefreshWordsGrid();
             RefreshSavedList();
         }
 
-        private void LoadDataFromFiles()
+        private void LoadDataFromSqlite()
         {
             allWords.Clear();
             savedWords.Clear();
 
-            if (File.Exists(toliDbPath))
+            using (var conn = new SQLiteConnection($"Data Source={toliDbPath};Version=3;"))
             {
-                foreach (var line in File.ReadAllLines(toliDbPath))
+                conn.Open();
+                using (var cmd = new SQLiteCommand("SELECT id, eng, mon, rus FROM words ORDER BY id", conn))
+                using (var reader = cmd.ExecuteReader())
                 {
-                    var parts = line.Split('\t');
-                    if (parts.Length >= 4 && int.TryParse(parts[0], out int id))
+                    while (reader.Read())
                     {
-                        allWords.Add(new WordEntry { Id = id, Eng = parts[1], Mon = parts[2], Rus = parts[3] });
-                    }
-                }
-            }
-            else
-            {
-                var seed = new[]
-                {
-                    ("one", "нэг", "один"),
-                    ("two", "хоёр", "два"),
-                    ("three", "гурав", "три"),
-                    ("four", "дөрөв", "четыре"),
-                    ("five", "тав", "пять"),
-                    ("six", "зургаа", "шесть"),
-                    ("seven", "долоо", "семь"),
-                    ("eight", "найм", "восемь"),
-                    ("nine", "ес", "девять"),
-                    ("ten", "арав", "десять")
-                };
-
-                int id = 1;
-                foreach (var item in seed)
-                {
-                    allWords.Add(new WordEntry { Id = id++, Eng = item.Item1, Mon = item.Item2, Rus = item.Item3 });
-                }
-                SaveWordsToFile();
-            }
-
-            if (File.Exists(savedDbPath))
-            {
-                foreach (var line in File.ReadAllLines(savedDbPath))
-                {
-                    var parts = line.Split('\t');
-                    if (parts.Length >= 4 && int.TryParse(parts[0], out int id))
-                    {
-                        savedWords.Add(new WordEntry { Id = id, Eng = parts[1], Mon = parts[2], Rus = parts[3] });
+                        allWords.Add(new WordEntry
+                        {
+                            Id = Convert.ToInt32(reader["id"]),
+                            Eng = reader["eng"]?.ToString() ?? "",
+                            Mon = reader["mon"]?.ToString() ?? "",
+                            Rus = reader["rus"]?.ToString() ?? ""
+                        });
                     }
                 }
             }
 
-            nextId = (allWords.Count > 0 ? allWords.Max(w => w.Id) : 0) + 1;
-        }
-
-        private void SaveWordsToFile()
-        {
-            var lines = allWords.OrderBy(w => w.Id)
-                .Select(w => $"{w.Id}\t{w.Eng}\t{w.Mon}\t{w.Rus}");
-            File.WriteAllLines(toliDbPath, lines);
-        }
-
-        private void SaveSavedWordsToFile()
-        {
-            var lines = savedWords.OrderBy(w => w.Id)
-                .Select(w => $"{w.Id}\t{w.Eng}\t{w.Mon}\t{w.Rus}");
-            File.WriteAllLines(savedDbPath, lines);
+            using (var conn = new SQLiteConnection($"Data Source={savedDbPath};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("SELECT id, eng, mon, rus FROM saved_words ORDER BY id", conn))
+                using (var reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read())
+                    {
+                        savedWords.Add(new WordEntry
+                        {
+                            Id = Convert.ToInt32(reader["id"]),
+                            Eng = reader["eng"]?.ToString() ?? "",
+                            Mon = reader["mon"]?.ToString() ?? "",
+                            Rus = reader["rus"]?.ToString() ?? ""
+                        });
+                    }
+                }
+            }
         }
 
         private void RefreshWordsGrid()
@@ -318,15 +366,19 @@ namespace Toli_Bichig
                 return;
             }
 
-            allWords.Add(new WordEntry
+            using (var conn = new SQLiteConnection($"Data Source={toliDbPath};Version=3;"))
             {
-                Id = nextId++,
-                Eng = txtEng.Text.Trim(),
-                Mon = txtMon.Text.Trim(),
-                Rus = txtRus.Text.Trim()
-            });
+                conn.Open();
+                using (var cmd = new SQLiteCommand("INSERT INTO words (eng, mon, rus) VALUES (@eng, @mon, @rus)", conn))
+                {
+                    cmd.Parameters.AddWithValue("@eng", txtEng.Text.Trim());
+                    cmd.Parameters.AddWithValue("@mon", txtMon.Text.Trim());
+                    cmd.Parameters.AddWithValue("@rus", txtRus.Text.Trim());
+                    cmd.ExecuteNonQuery();
+                }
+            }
 
-            SaveWordsToFile();
+            LoadDataFromSqlite();
             ClearInputs();
             RefreshWordsGrid();
         }
@@ -339,15 +391,21 @@ namespace Toli_Bichig
                 return;
             }
 
-            var word = allWords.FirstOrDefault(w => w.Id == selectedWordId.Value);
-            if (word != null)
+            using (var conn = new SQLiteConnection($"Data Source={toliDbPath};Version=3;"))
             {
-                word.Eng = txtEng.Text.Trim();
-                word.Mon = txtMon.Text.Trim();
-                word.Rus = txtRus.Text.Trim();
-                SaveWordsToFile();
-                RefreshWordsGrid();
+                conn.Open();
+                using (var cmd = new SQLiteCommand("UPDATE words SET eng = @eng, mon = @mon, rus = @rus WHERE id = @id", conn))
+                {
+                    cmd.Parameters.AddWithValue("@id", selectedWordId.Value);
+                    cmd.Parameters.AddWithValue("@eng", txtEng.Text.Trim());
+                    cmd.Parameters.AddWithValue("@mon", txtMon.Text.Trim());
+                    cmd.Parameters.AddWithValue("@rus", txtRus.Text.Trim());
+                    cmd.ExecuteNonQuery();
+                }
             }
+
+            LoadDataFromSqlite();
+            RefreshWordsGrid();
         }
 
         private void BtnDelete_Click(object sender, EventArgs e)
@@ -358,8 +416,17 @@ namespace Toli_Bichig
                 return;
             }
 
-            allWords.RemoveAll(w => w.Id == selectedWordId.Value);
-            SaveWordsToFile();
+            using (var conn = new SQLiteConnection($"Data Source={toliDbPath};Version=3;"))
+            {
+                conn.Open();
+                using (var cmd = new SQLiteCommand("DELETE FROM words WHERE id = @id", conn))
+                {
+                    cmd.Parameters.AddWithValue("@id", selectedWordId.Value);
+                    cmd.ExecuteNonQuery();
+                }
+            }
+
+            LoadDataFromSqlite();
             ClearInputs();
             RefreshWordsGrid();
         }
@@ -373,18 +440,23 @@ namespace Toli_Bichig
             }
 
             var word = allWords.FirstOrDefault(w => w.Id == selectedWordId.Value);
-            if (word != null && !savedWords.Any(s => s.Id == word.Id))
+            if (word == null) return;
+
+            using (var conn = new SQLiteConnection($"Data Source={savedDbPath};Version=3;"))
             {
-                savedWords.Add(new WordEntry
+                conn.Open();
+                using (var cmd = new SQLiteCommand("INSERT OR IGNORE INTO saved_words (id, eng, mon, rus) VALUES (@id, @eng, @mon, @rus)", conn))
                 {
-                    Id = word.Id,
-                    Eng = word.Eng,
-                    Mon = word.Mon,
-                    Rus = word.Rus
-                });
-                SaveSavedWordsToFile();
-                RefreshSavedList();
+                    cmd.Parameters.AddWithValue("@id", word.Id);
+                    cmd.Parameters.AddWithValue("@eng", word.Eng);
+                    cmd.Parameters.AddWithValue("@mon", word.Mon);
+                    cmd.Parameters.AddWithValue("@rus", word.Rus);
+                    cmd.ExecuteNonQuery();
+                }
             }
+
+            LoadDataFromSqlite();
+            RefreshSavedList();
         }
 
         private void BtnRemoveSaved_Click(object sender, EventArgs e)
@@ -399,8 +471,17 @@ namespace Toli_Bichig
             int idx = item.IndexOf(':');
             if (idx > 0 && int.TryParse(item.Substring(0, idx), out int id))
             {
-                savedWords.RemoveAll(s => s.Id == id);
-                SaveSavedWordsToFile();
+                using (var conn = new SQLiteConnection($"Data Source={savedDbPath};Version=3;"))
+                {
+                    conn.Open();
+                    using (var cmd = new SQLiteCommand("DELETE FROM saved_words WHERE id = @id", conn))
+                    {
+                        cmd.Parameters.AddWithValue("@id", id);
+                        cmd.ExecuteNonQuery();
+                    }
+                }
+
+                LoadDataFromSqlite();
                 RefreshSavedList();
             }
         }

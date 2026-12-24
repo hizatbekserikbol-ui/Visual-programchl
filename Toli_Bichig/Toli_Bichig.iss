@@ -7,10 +7,11 @@ OutputDir=installer_out
 OutputBaseFilename=Toli_Bichig_Setup
 Compression=lzma
 SolidCompression=yes
+PrivilegesRequired=admin
 
 [Files]
 Source: "bin\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "Database\*"; DestDir: "{app}\Database"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: DirExists('Database')
+Source: "Database\*"; DestDir: "{app}\Database"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\Toli Bichig"; Filename: "{app}\Toli_Bichig.exe"
